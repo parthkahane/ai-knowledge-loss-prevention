@@ -1,0 +1,7 @@
+[
+  {"question":"What is the first check before an Atlas production rollback?", "expected_filename":"release_email.txt"},
+  {"question":"Who owns the production database rollback process?", "expected_filename":"release_email.txt"},
+  {"question":"Who performed and who observed the production rollback?", "expected_filename":"release_meeting.txt"},
+  {"question":"Who observed the Atlas rollback?", "expected_filename":"release_meeting.txt"},
+  {"question":"How should a routine deployment be verified?", "expected_filename":"deployment_guide.md"}
+]

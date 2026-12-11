@@ -1,0 +1,1 @@
+Meera owns the Atlas production database rollback process. The first check before an Atlas production rollback is to confirm the target backup timestamp. The team still needs an approved rollback runbook.

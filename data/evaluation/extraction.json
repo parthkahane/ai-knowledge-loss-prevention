@@ -1,0 +1,68 @@
+[
+  {
+    "name": "production performer and observer",
+    "text": "Asha performed the production restore. Bao observed the production restore.",
+    "claims": [
+      {"person": "Asha", "process": "restore", "environment": "production", "role": "performed"},
+      {"person": "Bao", "process": "restore", "environment": "production", "role": "observed"}
+    ],
+    "risk": {"process": "restore", "environment": "production", "coverage": "single_practitioner"}
+  },
+  {
+    "name": "staging performer and reviewer",
+    "text": "Sana performed the staging database rollback. Meera reviewed the staging database rollback.",
+    "claims": [
+      {"person": "Sana", "process": "database rollback", "environment": "staging", "role": "performed"},
+      {"person": "Meera", "process": "database rollback", "environment": "staging", "role": "reviewed"}
+    ],
+    "risk": {"process": "database rollback", "environment": "staging", "coverage": "single_practitioner"}
+  },
+  {
+    "name": "two independent practitioners",
+    "text": "Dev and Tara independently performed the production deployment.",
+    "claims": [
+      {"person": "Dev", "process": "deployment", "environment": "production", "role": "performed"},
+      {"person": "Tara", "process": "deployment", "environment": "production", "role": "performed"}
+    ],
+    "risk": {"process": "deployment", "environment": "production", "coverage": "multiple_practitioners"}
+  },
+  {
+    "name": "owner without practitioner evidence",
+    "text": "Leela owns the production certificate rotation process.",
+    "claims": [
+      {"person": "Leela", "process": "certificate rotation", "environment": "production", "role": "owns"}
+    ],
+    "risk": {"process": "certificate rotation", "environment": "production", "coverage": "unknown"}
+  },
+  {
+    "name": "ownership and observation are not performance",
+    "text": "Priya owns the production token rotation process. Nikhil observed the production token rotation, but did not perform it.",
+    "claims": [
+      {"person": "Priya", "process": "token rotation", "environment": "production", "role": "owns"},
+      {"person": "Nikhil", "process": "token rotation", "environment": "production", "role": "observed"}
+    ],
+    "risk": {"process": "token rotation", "environment": "production", "coverage": "unknown"}
+  },
+  {
+    "name": "separate staging and production experience",
+    "text": "In staging, Ravi performed certificate renewal. In production, Alia performed certificate renewal; Ravi only observed the production certificate renewal.",
+    "claims": [
+      {"person": "Ravi", "process": "certificate renewal", "environment": "staging", "role": "performed"},
+      {"person": "Alia", "process": "certificate renewal", "environment": "production", "role": "performed"},
+      {"person": "Ravi", "process": "certificate renewal", "environment": "production", "role": "observed"}
+    ],
+    "risk": {"process": "certificate renewal", "environment": "production", "coverage": "single_practitioner"}
+  },
+  {
+    "name": "no person is mentioned",
+    "text": "The production deployment guide has not been approved.",
+    "claims": [],
+    "risk": {"process": "deployment", "environment": "production", "coverage": "unknown"}
+  },
+  {
+    "name": "a team mention is not an individual practitioner",
+    "text": "The infrastructure group uses Redis to cache sessions. No individual performed a cache recovery in this note.",
+    "claims": [],
+    "risk": {"process": "cache recovery", "environment": "unspecified", "coverage": "unknown"}
+  }
+]

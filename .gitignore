@@ -1,0 +1,35 @@
+# Python virtual environments and bytecode
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+
+# Local database files and storage
+data/exam_demos/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+qdrant_storage/
+neo4j_data/
+
+# Model and download caches
+.cache/
+model_cache/
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+secrets/
+*.key
+*.pem
+
+# Frontend dependencies and build output
+node_modules/
+dist/
+.vite/
