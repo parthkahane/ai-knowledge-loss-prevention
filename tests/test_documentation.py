@@ -25,6 +25,29 @@ class DocumentationTest(unittest.TestCase):
         self.env.stop()
         self.temp.cleanup()
 
+    def test_delete_runbook_requires_reviewer_and_updates_coverage(self):
+        draft = documentation.create_draft("Atlas", documentation.NewDraft(process="restore", environment="production"), self.member)
+        doc_id = draft["id"]
+        documentation.edit_runbook("Atlas", doc_id, documentation.EditDraft(expected_version=1, content="Reviewed guide."), self.member)
+        review = documentation.ReviewAction(expected_version=2)
+        documentation.transition("Atlas", doc_id, "submit", review, self.member)
+        documentation.transition("Atlas", doc_id, "approve", review, self.reviewer)
+        with self.assertRaises(HTTPException) as denied:
+            documentation.delete_runbook("Atlas", doc_id, 2, "approved", self.member)
+        self.assertEqual(denied.exception.status_code, 403)
+        with self.assertRaises(HTTPException) as conflict:
+            documentation.delete_runbook("Atlas", doc_id, 2, "draft", self.reviewer)
+        self.assertEqual(conflict.exception.status_code, 409)
+        self.assertEqual(knowledge.risks("Atlas", self.member)[0]["documentation_status"], "approved")
+        documentation.delete_runbook("Atlas", doc_id, 2, "approved", self.reviewer)
+        self.assertEqual(documentation.list_runbooks("Atlas", self.member), [])
+        self.assertEqual(knowledge.risks("Atlas", self.member)[0]["documentation_status"], "missing_approved_runbook")
+        with self.assertRaises(HTTPException) as missing:
+            documentation.read_runbook("Atlas", doc_id, self.member)
+        self.assertEqual(missing.exception.status_code, 404)
+        with sources.database() as conn:
+            self.assertEqual(conn.execute("SELECT action FROM runbook_events WHERE runbook_id=? ORDER BY id DESC", (doc_id,)).fetchone()[0], "deleted")
+
     def test_approval_closes_only_documentation_gap(self):
         risk = knowledge.risks("Atlas", self.member)[0]
         self.assertEqual((risk["coverage"], risk["documentation_status"]), ("single_practitioner", "missing_approved_runbook"))

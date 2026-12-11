@@ -49,7 +49,7 @@ class AttachSource(BaseModel):
 
 
 def get_runbook(conn, project, runbook_id):
-    row = conn.execute("SELECT r.*,v.content FROM runbooks r JOIN runbook_versions v ON v.runbook_id=r.id AND v.version=r.current_version WHERE r.id=? AND r.project=?", (runbook_id, project)).fetchone()
+    row = conn.execute("SELECT r.*,v.content FROM runbooks r JOIN runbook_versions v ON v.runbook_id=r.id AND v.version=r.current_version WHERE r.id=? AND r.project=? AND r.state!='deleted'", (runbook_id, project)).fetchone()
     if not row:
         raise HTTPException(404, "Runbook not found")
     return row
@@ -64,7 +64,23 @@ def list_runbooks(project: str, authorization: str | None = Header(None)):
     authorize(project, authorization)
     with database() as conn:
         init(conn)
-        return [dict(r) for r in conn.execute("SELECT * FROM runbooks WHERE project=? ORDER BY updated_at DESC,id DESC", (project,))]
+        return [dict(r) for r in conn.execute("SELECT * FROM runbooks WHERE project=? AND state!='deleted' ORDER BY updated_at DESC,id DESC", (project,))]
+
+
+@router.delete("/{runbook_id}")
+def delete_runbook(project: str, runbook_id: int, expected_version: int, expected_state: str, authorization: str | None = Header(None)):
+    user = authorize(project, authorization)
+    if project_roles(user).get(project) != "reviewer":
+        raise HTTPException(403, "Reviewer permission required")
+    with database() as conn:
+        init(conn)
+        conn.execute("BEGIN IMMEDIATE")
+        row = get_runbook(conn, project, runbook_id)
+        if row["current_version"] != expected_version or row["state"] != expected_state:
+            raise HTTPException(409, "Runbook changed; refresh before deleting")
+        conn.execute("UPDATE runbooks SET state='deleted',updated_at=? WHERE id=? AND project=?", (timestamp(), runbook_id, project))
+        event(conn, runbook_id, row["current_version"], "deleted", user)
+    return {"status": "deleted"}
 
 
 @router.post("")

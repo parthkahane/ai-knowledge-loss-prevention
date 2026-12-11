@@ -53,12 +53,42 @@ class KnowledgeTest(unittest.TestCase):
             knowledge.extract("Atlas", src["source_id"], self.member)
             self.assertEqual(model.call_count, 1)
 
+    def test_risk_badges_are_stable_and_unique_for_existing_and_new_risks(self):
+        with sources.database() as conn:
+            knowledge.init(conn)
+            conn.execute("INSERT INTO critical_processes VALUES(?,?,?,?,?)", ("Atlas", "legacy restore", "production", "reviewer", sources.timestamp()))
+        first = knowledge.risks("Atlas", self.reviewer)[0]
+        knowledge.mark_critical("Atlas", knowledge.Critical(process="new restore", environment="production"), self.reviewer)
+        knowledge.mark_critical("Atlas", knowledge.Critical(process="new restore", environment="production"), self.reviewer)
+        result = {r["process"]: r["badge_id"] for r in knowledge.risks("Atlas", self.reviewer)}
+        self.assertEqual(result["legacy restore"], first["badge_id"])
+        self.assertNotEqual(result["legacy restore"], result["new restore"])
+        self.assertEqual(result, {r["process"]: r["badge_id"] for r in knowledge.risks("Atlas", self.reviewer)})
+        knowledge.mark_critical("Borealis", knowledge.Critical(process="new restore", environment="production"), self.reviewer)
+        self.assertNotIn(knowledge.risks("Borealis", self.reviewer)[0]["badge_id"], result.values())
+
     def test_team_is_not_an_individual_person(self):
         text = "The team performed the production restore."
         claim = {"person": "The team", "process": "restore", "environment": "production", "role": "performed", "quote": text}
         with self.assertRaises(ValueError):
             knowledge.validate_claim(claim, text)
 
+    def test_split_names_are_not_extracted_from_old_or_new_passages(self):
+        text = "a " * 597 + "Surabhi performed a restore in production."
+        source = sources.ingest("Atlas", "split", "split.txt", text.encode())
+        with sources.database() as conn:
+            chunks = [dict(row) for row in conn.execute("SELECT * FROM chunks WHERE source_id=? ORDER BY position", (source["source_id"],))]
+        self.assertEqual("".join(chunk["text"] for chunk in chunks), text)
+        self.assertTrue(any("Surabhi" in chunk["text"] for chunk in chunks))
+        old = [{"text": "A performer was Surabh"}, {"text": "i, who restored the database."}]
+        self.assertEqual([part["text"] for part in knowledge.complete_word_passages(old)],
+                         ["A performer was ", ", who restored the database."])
+        claim = {"person": "Surabh", "process": "restore", "environment": "production",
+                 "role": "performed", "quote": "Surabhi performed a restore in production."}
+        with self.assertRaises(ValueError):
+            knowledge.validate_claim(claim, claim["quote"])
+
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -24,6 +24,21 @@ class DirectoryTest(unittest.TestCase):
     def employee(self):
         return directory.NewEmployee(username="rohan", full_name="Rohan Patil", job_title="Engineer", department="Operations", password="strong-pass-123")
 
+    def test_project_members_visible_only_to_authorized_project_users(self):
+        directory.create_project(directory.NewProject(name="Apollo"), self.admin)
+        directory.create_employee(self.employee(), self.admin)
+        directory.assign_member("Apollo", "rohan", directory.Membership(role="member"), self.admin)
+        auth = "Bearer " + sources.login(sources.Login(username="rohan", password="strong-pass-123"))["token"]
+        self.assertEqual(directory.project_members("Apollo", auth), [{"full_name": "Rohan Patil", "role": "member"}])
+        with self.assertRaises(HTTPException) as denied:
+            directory.project_members("Atlas", auth)
+        self.assertEqual(denied.exception.status_code, 403)
+        self.assertEqual({m["full_name"] for m in directory.project_members("Atlas", self.atlas)}, {"reviewer", "atlas"})
+        directory.remove_member("Apollo", "rohan", self.admin)
+        with self.assertRaises(HTTPException) as revoked:
+            directory.project_members("Apollo", auth)
+        self.assertEqual(revoked.exception.status_code, 403)
+
     def test_creation_assignment_review_and_revocation(self):
         self.assertEqual(directory.create_project(directory.NewProject(name="Apollo", description="Recovery"), self.admin)["name"], "Apollo")
         with self.assertRaises(HTTPException) as duplicate:

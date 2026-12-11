@@ -1,5 +1,7 @@
 # Project explanation and examiner demonstration
 
+For a hands-on rehearsal with exact screen actions, expected observations, and explanations of the workplace decisions behind them, follow the [complete self-guided demo](DEMO_TUTORIAL.md).
+
 ## What problem does it solve?
 
 Teams often keep important working knowledge in meeting notes, emails, and documents. If only one person knows a critical process, that knowledge may become difficult to recover when they are unavailable. Knowledge Lens helps a project lead find such gaps and preserve evidence in reviewed documentation.

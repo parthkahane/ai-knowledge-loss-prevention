@@ -1,6 +1,7 @@
 """Evidence validation, locally configurable extraction, and risk rules."""
 import json
 import os
+import re
 import sqlite3
 import threading
 import urllib.error
@@ -35,6 +36,10 @@ def init(conn):
       project TEXT NOT NULL, process TEXT NOT NULL, environment TEXT NOT NULL,
       created_by TEXT NOT NULL, created_at TEXT NOT NULL,
       PRIMARY KEY(project,process,environment));
+    CREATE TABLE IF NOT EXISTS risk_badges (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL,
+      process TEXT NOT NULL, environment TEXT NOT NULL,
+      UNIQUE(project,process,environment));
     CREATE TABLE IF NOT EXISTS extraction_runs (
       source_id INTEGER NOT NULL, version INTEGER NOT NULL, completed_at TEXT NOT NULL,
       PRIMARY KEY(source_id,version));
@@ -52,6 +57,19 @@ def clean(value):
     return " ".join(value.split())
 
 
+def complete_word_passages(chunks):
+    """Hide partial boundary words from extraction in previously stored passages."""
+    for index, chunk in enumerate(chunks):
+        text = chunk["text"]
+        if index and text and chunks[index - 1]["text"] and text[0].isalnum() and chunks[index - 1]["text"][-1].isalnum():
+            while text and text[0].isalnum():
+                text = text[1:]
+        if index + 1 < len(chunks) and text and chunks[index + 1]["text"] and text[-1].isalnum() and chunks[index + 1]["text"][0].isalnum():
+            while text and text[-1].isalnum():
+                text = text[:-1]
+        yield {**chunk, "text": text}
+
+
 def validate_claim(item, chunk):
     if not isinstance(item, dict):
         raise ValueError("Every claim must be an object")
@@ -67,6 +85,9 @@ def validate_claim(item, chunk):
         raise ValueError("Invalid role")
     if result["quote"] not in chunk:
         raise ValueError("Quote must exactly match the source passage")
+    name, quote = result["person"], result["quote"]
+    if name.casefold() in quote.casefold() and not re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", quote, re.IGNORECASE):
+        raise ValueError("Person name is only part of a word in the source quote")
     if len(result["quote"]) < 8:
         raise ValueError("Quote is too short to establish evidence")
     return result
@@ -139,7 +160,9 @@ def extract_active_source(project, source_id):
     accepted, rejected, context_candidates, context_rejected = [], [], [], []
     context_complete = True
     try:
-        for chunk in chunks:
+        for chunk in complete_word_passages(chunks):
+            if not chunk["text"].strip():
+                continue
             extracted = model_extract(chunk["text"])
             for candidate in extracted:
                 try:
@@ -341,7 +364,12 @@ def mark_critical(project: str, body: Critical, authorization: str | None = Head
         raise HTTPException(403, "Reviewer permission required")
     with database() as conn:
         init(conn)
-        conn.execute("INSERT OR IGNORE INTO critical_processes VALUES(?,?,?,?,?)", (project, clean(body.process).casefold(), clean(body.environment).casefold(), user, timestamp()))
+        process, environment = clean(body.process).casefold(), clean(body.environment).casefold()
+        conn.execute("INSERT OR IGNORE INTO critical_processes VALUES(?,?,?,?,?)", (project, process, environment, user, timestamp()))
+        conn.execute("""INSERT OR IGNORE INTO risk_badges(project,process,environment)
+          SELECT ?,?,? WHERE NOT EXISTS (
+            SELECT 1 FROM risk_badges WHERE project=? AND process=? AND environment=?)""",
+          (project, process, environment, project, process, environment))
     return {"status": "critical"}
 
 
@@ -352,7 +380,15 @@ def risks(project: str, authorization: str | None = Header(None)):
         init(conn)
         from backend.documentation import init as init_docs
         init_docs(conn)
-        processes = [dict(row) for row in conn.execute("SELECT * FROM critical_processes WHERE project=?", (project,))]
+        conn.execute("""INSERT OR IGNORE INTO risk_badges(project,process,environment)
+          SELECT c.project,c.process,c.environment FROM critical_processes c
+          WHERE c.project=? AND NOT EXISTS (SELECT 1 FROM risk_badges b
+            WHERE b.project=c.project AND b.process=c.process AND b.environment=c.environment)
+          ORDER BY c.created_at, c.rowid""", (project,))
+        processes = [dict(row) for row in conn.execute("""SELECT c.*,b.id AS badge_id
+          FROM critical_processes c JOIN risk_badges b
+          ON b.project=c.project AND b.process=c.process AND b.environment=c.environment
+          WHERE c.project=?""", (project,))]
         approved = {(row["process"], row["environment"]) for row in conn.execute("""SELECT r.process,r.environment
           FROM runbooks r WHERE r.project=? AND r.state='approved' AND NOT EXISTS (
             SELECT 1 FROM runbook_source_snapshots rs LEFT JOIN sources s ON s.id=rs.source_id AND s.project=r.project

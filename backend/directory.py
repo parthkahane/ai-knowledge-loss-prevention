@@ -10,7 +10,7 @@ from typing import Literal
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.sources import current_user, database, project_roles, timestamp, users
+from backend.sources import authorize, current_user, database, project_roles, timestamp, users
 
 router = APIRouter(prefix="/api/directory")
 ITERATIONS = 310_000
@@ -95,7 +95,22 @@ def directory(authorization: str | None = Header(None)):
 @router.get("/me")
 def me(authorization: str | None = Header(None)):
     user = current_user(authorization)
-    return {"username": user, "projects": project_roles(user), "is_admin": user == "reviewer"}
+    with database() as conn:
+        employee = conn.execute("SELECT full_name FROM employees WHERE username=?", (user,)).fetchone()
+    return {"username": user, "full_name": employee["full_name"] if employee else user,
+            "projects": project_roles(user), "is_admin": user == "reviewer"}
+
+
+@router.get("/projects/{project}/members")
+def project_members(project: str, authorization: str | None = Header(None)):
+    authorize(project, authorization)
+    with database() as conn:
+        members = [dict(row) for row in conn.execute("""SELECT e.full_name, m.role
+          FROM project_memberships m JOIN employees e ON e.username=m.username
+          WHERE m.project=? ORDER BY e.full_name COLLATE NOCASE, e.username""", (project,))]
+    members.extend({"full_name": username, "role": roles[project]}
+                   for username, roles in users.items() if project in roles)
+    return members
 
 
 @router.post("/projects")

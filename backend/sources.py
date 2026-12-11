@@ -146,13 +146,14 @@ def login(credentials: Login):
     else:
         from backend.directory import verify_password
         with database() as conn:
-            row = conn.execute("SELECT username,password_hash FROM employees WHERE username=?", (username,)).fetchone()
+            row = conn.execute("SELECT username,full_name,password_hash FROM employees WHERE username=?", (username,)).fetchone()
         valid = bool(row and verify_password(credentials.password, row["password_hash"]))
     if not valid:
         raise HTTPException(401, "Invalid credentials")
     token = secrets.token_urlsafe(32)
     sessions[token] = username
-    return {"token": token, "projects": project_roles(username), "is_admin": username == "reviewer"}
+    name = username if username in users else row["full_name"]
+    return {"token": token, "projects": project_roles(username), "is_admin": username == "reviewer", "full_name": name}
 
 
 def parse_file(filename, data):
@@ -212,7 +213,19 @@ def ingest(project, identity, filename, data, auto_requested_by=None):
             source_id = conn.execute("INSERT INTO sources(project,source_identity,filename,source_type,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)", (project, identity, filename, Path(filename).suffix.lower(), "processing", stamp, stamp)).lastrowid
             version = 1
         conn.execute("INSERT INTO versions VALUES(?,?,?,?,?)", (source_id, version, digest, text, stamp))
-        pieces = [text[i:i + 1200] for i in range(0, len(text), 1200)]
+        pieces = []
+        start = 0
+        while start < len(text):
+            end = min(start + 1200, len(text))
+            if end < len(text) and text[end - 1].isalnum() and text[end].isalnum():
+                boundary = text.rfind(" ", start, end)
+                if boundary > start:
+                    end = boundary + 1
+                else:
+                    while end < len(text) and text[end - 1].isalnum() and text[end].isalnum():
+                        end += 1
+            pieces.append(text[start:end])
+            start = end
         for position, piece in enumerate(pieces):
             conn.execute("INSERT INTO chunks VALUES(?,?,?,?,?)", (f"{source_id}:{version}:{position}", source_id, version, position, piece))
         pending = bool(row and row["active_version"] and not row["deleted_at"])

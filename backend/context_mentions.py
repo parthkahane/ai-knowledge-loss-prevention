@@ -87,7 +87,9 @@ def extract_context(project: str, source_id: int, authorization: str | None = He
             chunks = [dict(r) for r in conn.execute("SELECT id,text FROM chunks WHERE source_id=? AND version=? ORDER BY position", (source_id, version))]
         candidates, rejected = [], []
         try:
-            for chunk in chunks:
+            for chunk in knowledge.complete_word_passages(chunks):
+                if not chunk["text"].strip():
+                    continue
                 result = knowledge.model_extract(chunk["text"])
                 mentions = getattr(result, "mentions", None)
                 if mentions is None:
